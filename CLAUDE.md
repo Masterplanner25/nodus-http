@@ -43,20 +43,17 @@ clean today and there is no ruff config here, so it is not a gate.
 ## Gotchas
 
 - **`HttpClient.__init__` is keyword-only** (`*` first) and the retry keyword is
-  **`retry`**. Two README examples and the 0.1.0 CHANGELOG entry still say
-  `retry_config=` or pass `base_url` positionally; both raise `TypeError`. Trust
-  `nodus_http/client.py`, not the prose.
-- The 0.1.0 CHANGELOG entry also misstates `RetryConfig`'s defaults (it says one attempt,
-  no backoff). The dataclass in `nodus_http/retry.py` defaults to 3 attempts with
-  exponential backoff from 200 ms, and `retryable_status_codes` is a tuple that includes
-  500. An `HttpClient` built with no `retry` uses `RetryConfig(max_attempts=1)`, i.e. no
-  retry, so the two defaults differ. Read the code before relying on either.
+  **`retry`**. Passing `retry_config=` or `base_url` positionally raises `TypeError`.
+  Trust `nodus_http/client.py`, not the prose.
+- `RetryConfig()` defaults to 3 attempts with exponential backoff from 200 ms, and
+  `retryable_status_codes` is a tuple that includes 500. An `HttpClient` built with no
+  `retry` uses `RetryConfig(max_attempts=1)`, i.e. no retry, so the two defaults differ.
+- `HttpResponse.json` is a field, not a method, and there is no `.text`.
 
 ## Version: one place
 
 `pyproject.toml` (`version =`). No `__version__`, no test pins it. The status lines in
-`README.md` and `llms.txt` name it as prose (`llms.txt` still says "not yet published";
-it is on PyPI).
+`README.md` and `llms.txt` name it as prose.
 
 ## Release
 

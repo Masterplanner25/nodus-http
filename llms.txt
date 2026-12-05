@@ -4,16 +4,17 @@
 > Part of the [Masterplan Infinite Weave](https://www.the-master-plan.com/) ecosystem.
 > Created by Shawn Knight.
 
-**Notes:** Depends on httpx and nodus-circuit-breaker.
+**Notes:** Depends on httpx. nodus-circuit-breaker is optional (the
+`[circuit-breaker]` extra); any object with `.call(fn)` works as a breaker.
 
 ## Status
 
-v0.1.0 — prepared, not yet published. All GitHub repos aligned at github.com/Masterplanner25.
+v0.1.0 — published on PyPI. All GitHub repos aligned at github.com/Masterplanner25.
 
 ## Install
 
 ```
-pip install nodus-http  # once published
+pip install nodus-http
 pip install -e . --no-deps  # dev install
 ```
 

@@ -17,10 +17,12 @@ pip install nodus-http
 
 # With circuit breaker:
 pip install "nodus-http[circuit-breaker]"
-
-# With OTel trace propagation:
-pip install "nodus-http[otel]"
 ```
+
+The `[otel]` and `[retry]` extras install `opentelemetry-api` and `tenacity`,
+but no code in this package imports either one. Trace propagation is the
+`get_trace_id_fn` callback described below, and retry is built in
+(`RetryConfig`).
 
 ---
 
@@ -29,7 +31,7 @@ pip install "nodus-http[otel]"
 | Component | Purpose |
 |---|---|
 | `HttpClient` | `httpx` wrapper with circuit breaker, retry, and trace headers |
-| `HttpResponse` | Normalised response: `status_code`, `headers`, `body`, `json()`, `ok` |
+| `HttpResponse` | Normalised response: `status_code`, `headers`, `body`, `json`, `ok` |
 | `RetryConfig` | Retry settings: max attempts, retryable status codes, backoff |
 | `inject_trace_headers` | Add `X-Trace-ID` to a headers dict via callback |
 
@@ -44,8 +46,10 @@ client = HttpClient(base_url="https://api.example.com", timeout=10.0)
 response = client.get("/users/123")
 
 if response.ok:
-    data = response.json()
+    data = response.json  # the decoded body, or None if the response is not JSON
 ```
+
+`HttpClient` takes keyword arguments only.
 
 ---
 
@@ -59,27 +63,51 @@ client = HttpClient(
     base_url="https://api.example.com",
     timeout=10.0,
     default_headers={"Authorization": "Bearer my-token"},
-    retry_config=RetryConfig(
+    retry=RetryConfig(
         max_attempts=3,
-        retryable_status_codes={429, 502, 503, 504},
+        retryable_status_codes=(429, 502, 503, 504),
         backoff_ms=200,
         exponential=True,
     ),
     circuit_breaker=CircuitBreaker("api.example.com", failure_threshold=5),
-    get_trace_id_fn=lambda: my_context.trace_id,  # optional
+    get_trace_id_fn=lambda: "trace-abc",  # optional: () -> str | None
 )
 
 # Sync
-response = client.get("/path")
+response = client.get("/path", params={"page": 2})
 response = client.post("/path", json={"key": "value"})
-response = client.put("/path", json={...})
+response = client.post("/path", data=b"raw body")
+response = client.put("/path", json={"key": "value"})
 response = client.delete("/path")
-response = client.request("PATCH", "/path", json={...})
 
 # Async
 response = await client.get_async("/path")
-response = await client.post_async("/path", json={...})
+response = await client.post_async("/path", json={"key": "value"})
 ```
+
+The sync methods are `get`, `post`, `put` and `delete`; the async methods are
+`get_async` and `post_async`. There is no generic `request` method and no
+async `put` or `delete`. A path that starts with `http://` or `https://` is
+used as is; any other path is appended to `base_url`.
+
+### What the client does on failure
+
+- **Without `retry=`, the client makes one attempt.** It uses
+  `RetryConfig(max_attempts=1)`, which keeps the default
+  `retryable_status_codes`. A bare `RetryConfig()` is different: it makes 3
+  attempts (see below).
+- **A response whose status is in `retryable_status_codes` is not returned
+  once the attempts run out.** The client raises a plain
+  `Exception("HTTP 503")` instead, and the response is lost. That includes a
+  client built without `retry=`: a 429, 500, 502, 503 or 504 raises, while a
+  404 is returned with `ok == False`.
+- **Any exception during an attempt is retried**, including httpx transport
+  errors and `CircuitOpenError`. The last exception is re-raised.
+- **The async methods do not retry and do not use the circuit breaker.** They
+  make one request, apply `default_headers` and the trace header, and return
+  whatever status comes back.
+- Each attempt opens a new `httpx.Client`, so connections are not pooled
+  between requests.
 
 ---
 
@@ -90,9 +118,12 @@ response.ok           # True if 2xx
 response.status_code  # int
 response.headers      # dict
 response.body         # bytes
-response.json()       # parsed JSON (dict | list | ...)
-response.text         # decoded string
+response.json         # parsed JSON, or None (an attribute, not a method)
+response.body.decode()  # the body as text; there is no .text attribute
 ```
+
+`json` is filled only when the response's `Content-Type` contains `json` and
+the body parses. Otherwise it is `None`.
 
 ---
 
@@ -103,15 +134,21 @@ from nodus_http import RetryConfig
 
 config = RetryConfig(
     max_attempts=3,
-    retryable_status_codes={429, 502, 503, 504},
+    retryable_status_codes=(429, 502, 503, 504),
     backoff_ms=100,
-    exponential=True,   # doubles each attempt: 100ms, 200ms, 400ms
+    exponential=True,   # waits about 100ms, then 200ms, between the 3 attempts
 )
 ```
 
-Retries fire on network errors and on responses with a retryable status code.
-Non-retryable errors (4xx except those in `retryable_status_codes`) are not
-retried.
+`RetryConfig()` defaults: `max_attempts=3`, `retryable_status_codes=(429, 500,
+502, 503, 504)`, `backoff_ms=200`, `exponential=True`. `max_attempts` counts
+every attempt, so `1` means no retry.
+
+Retries fire on any exception during an attempt and on responses with a
+status in `retryable_status_codes`. Any other status, 4xx or 5xx, is returned
+without a retry. A retry after a status code adds 0 to 50 ms of random jitter
+to the wait; a retry after an exception does not. Retry applies to the sync
+methods only.
 
 ---
 
@@ -125,8 +162,12 @@ headers = inject_trace_headers(headers, get_trace_id_fn=lambda: "trace-abc")
 # headers now includes "X-Trace-ID": "trace-abc"
 ```
 
+`inject_trace_headers` returns a new dict and leaves the one passed in
+unchanged. When `get_trace_id_fn` is `None`, or returns `None` or an empty
+string, the headers come back without `X-Trace-ID`.
+
 Pass `get_trace_id_fn` to `HttpClient` to inject the trace ID automatically
-on every request.
+on every request, sync and async.
 
 ---
 
@@ -140,13 +181,17 @@ pip install "nodus-http[circuit-breaker]"
 ```
 
 ```python
+from nodus_http import HttpClient
 from nodus_circuit_breaker import CircuitBreaker
 
 cb = CircuitBreaker("my-api", failure_threshold=3, recovery_timeout_secs=30)
-client = HttpClient("https://api.example.com", circuit_breaker=cb)
+client = HttpClient(base_url="https://api.example.com", circuit_breaker=cb)
 ```
 
-When the circuit is open, `client.get(...)` raises `CircuitOpenError`.
+When the circuit is open, the sync methods raise `CircuitOpenError`. The
+breaker counts exceptions only: a response with an error status, such as a
+503, is a success as far as the breaker is concerned. The async methods do not
+go through the breaker.
 
 ---
 
