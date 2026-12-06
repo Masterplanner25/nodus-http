@@ -44,7 +44,12 @@ class HttpClient:
     All dependencies are optional — the client degrades gracefully:
     - No ``circuit_breaker``: requests go through without circuit protection.
     - No ``get_trace_id_fn``: ``X-Trace-ID`` is not injected.
-    - No ``retry``: a single attempt is made.
+    - No ``retry``: a single attempt is made, and its response is returned
+      whatever its status.
+    - With ``retry``: a status in ``retryable_status_codes`` is retried; once
+      the attempts run out, the last response is returned (check ``.ok``). An
+      exception (a transport error, ``CircuitOpenError``) is retried too, and
+      the last one is re-raised.
 
     Args:
         base_url:         Optional URL prefix for all requests.
@@ -126,17 +131,21 @@ class HttpClient:
                 if response.ok or not is_retryable_status(response.status_code, self._retry):
                     return response
 
-                # Retryable status — sleep and retry
-                if attempt + 1 < self._retry.max_attempts:
-                    multiplier = 2 ** attempt if self._retry.exponential else 1
-                    delay_ms = self._retry.backoff_ms * multiplier + random.randint(0, 50)
-                    logger.debug(
-                        "[nodus-http] retryable status=%d; sleeping %.2fs",
-                        response.status_code, delay_ms / 1000,
-                    )
-                    time.sleep(delay_ms / 1000.0)
+                # A retryable status on the last attempt is returned like any
+                # other non-2xx response, status, headers (Retry-After) and
+                # body intact. Through 0.1.0 it was replaced by a bare
+                # Exception("HTTP 503"), even with no retry= configured (#3).
+                if attempt + 1 >= self._retry.max_attempts:
+                    return response
 
-                last_exc = Exception(f"HTTP {response.status_code}")
+                # Retryable status with attempts left — sleep and retry
+                multiplier = 2 ** attempt if self._retry.exponential else 1
+                delay_ms = self._retry.backoff_ms * multiplier + random.randint(0, 50)
+                logger.debug(
+                    "[nodus-http] retryable status=%d; sleeping %.2fs",
+                    response.status_code, delay_ms / 1000,
+                )
+                time.sleep(delay_ms / 1000.0)
                 continue
 
             except Exception as exc:
