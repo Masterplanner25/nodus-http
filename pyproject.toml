@@ -7,10 +7,26 @@ name = "nodus-http"
 version = "0.1.0"
 description = "Outbound HTTP client with circuit breaker, retry, and OTel trace propagation"
 authors = [{ name = "Shawn Knight" }]
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["httpx>=0.24.0"]
+keywords = ["nodus", "http", "httpx", "client", "retry", "circuit-breaker", "tracing"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Typing :: Typed",
+]
 
 [project.optional-dependencies]
 circuit-breaker = ["nodus-circuit-breaker>=0.1.0"]
@@ -22,10 +38,15 @@ dev              = ["pytest>=8.0", "pytest-asyncio>=0.21", "respx>=0.20.0",
 [project.urls]
 Homepage = "https://github.com/Masterplanner25/nodus-http"
 Repository = "https://github.com/Masterplanner25/nodus-http"
+Changelog = "https://github.com/Masterplanner25/nodus-http/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Masterplanner25/nodus-http/issues"
 
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["nodus_http*"]
+
+[tool.setuptools.package-data]
+nodus_http = ["py.typed"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

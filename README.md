@@ -195,6 +195,35 @@ go through the breaker.
 
 ---
 
+## Compatibility
+
+Code depends on this package in four places:
+- **`HttpClient`'s keywords.** nodus-sdk's `HttpBridge` builds
+  `HttpClient(timeout=..., base_url=..., circuit_breaker=..., retry=...)` from
+  the package root, so those names are a contract. CI's `dependents` job runs
+  nodus-sdk's nodus-http tests against every change here.
+- **`HttpResponse`'s fields and `ok`,** which callers read.
+- **The circuit breaker.** Any object with `.call(fn)` works, so nothing beyond
+  that may be assumed of it.
+- **The `X-Trace-ID` header.** Downstream services read it to join traces.
+
+**What counts as breaking:**
+
+| Change | Effect on existing code | Kind |
+|---|---|---|
+| `HttpClient` export, or one of its keywords, removed or renamed | nodus-sdk and callers break | Breaking |
+| An `HttpResponse` field removed, renamed or retyped | Callers reading it break | Breaking |
+| The breaker is called with more than `.call(fn)` | Custom breakers break | Breaking |
+| The trace header renamed | Services reading it lose the trace | Breaking |
+| What gets retried, or which errors are raised | Callers' handling changes | Breaking (behaviour) |
+| New optional keyword, method or field | None | Compatible |
+
+Before 1.0, a compatible change takes a patch release and a breaking change a
+minor release (0.x → 0.x+1). A breaking change's CHANGELOG entry opens by saying
+what breaks.
+
+---
+
 ## Design
 
 - **`httpx` required.** All other integrations (circuit breaker, retry, trace)
