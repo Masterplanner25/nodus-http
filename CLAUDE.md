@@ -6,7 +6,8 @@ An outbound HTTP client: `HttpClient` wraps `httpx` with optional circuit breake
 `RetryConfig` retry, and `X-Trace-ID` propagation (`inject_trace_headers`), returning a
 normalised `HttpResponse`. Sync and async methods. Published to **PyPI** as `nodus-http`
 (module `nodus_http`). One required dependency, `httpx`; `nodus-circuit-breaker` is an
-optional extra (any object with `.call(fn)` works).
+optional extra (any object with `.call(fn)` works; the async methods use its
+`async_call(fn)` when it has one, and bypass it with a one-time warning when not).
 
 - It does **not** depend on `nodus-lang` and is **not** a registered dependent (not in
   `tools/nodus_lang_dependents.json` in the language repo, `C:\dev\Coding Language`).
@@ -65,6 +66,9 @@ under `C:\dev\nodus-http`, not `packages\`.
   `retryable_status_codes` is a tuple that includes 500. An `HttpClient` built with no
   `retry` uses `RetryConfig(max_attempts=1)`, i.e. no retry, so the two defaults differ.
 - `HttpResponse.json` is a field, not a method, and there is no `.text`.
+- Retry policy lives in `_final` and `_backoff_seconds`, shared by `_execute` (sync) and
+  `_execute_async`. Change the policy there, not in one loop: the two drifted once (#4),
+  and `test_sync_and_async_behave_the_same` checks they agree.
 
 ## Version: one place
 
