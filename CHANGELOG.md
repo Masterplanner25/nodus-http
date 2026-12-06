@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+---
+
+## [0.2.0] — 2026-12-06
+
 **A call that raised now returns.** A retryable status (429, 500, 502, 503, 504 by
 default) on the last attempt returns the `HttpResponse` (#3), where it used to raise
 `Exception("HTTP 503")`. Code that caught that exception should check
@@ -89,4 +93,5 @@ Initial release.
 No git tags or GitHub releases exist for this package; each version links to
 its PyPI release.
 
+[0.2.0]: https://github.com/Masterplanner25/nodus-http/releases/tag/v0.2.0
 [0.1.0]: https://pypi.org/project/nodus-http/0.1.0/

@@ -6,7 +6,8 @@ Fixes go into a new release of the latest minor version. They are not backported
 
 | Version | Supported |
 |---|---|
-| 0.1.x | Yes |
+| 0.2.x | Yes |
+| 0.1.x | No: a retryable status on the last attempt raises a bare `Exception` and loses the response (#3), and the async methods ignore the retry settings and the circuit breaker (#4) |
 
 ## Reporting a vulnerability
 
