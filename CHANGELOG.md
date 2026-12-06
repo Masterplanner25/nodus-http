@@ -34,6 +34,14 @@ change to which errors are raised makes the next release a minor (0.2.0).
   `.call(fn)` can't wrap an `await`, so async requests bypass it as before, now with a
   warning logged once per client.
 
+### Removed
+
+- **#5: the `[otel]` and `[retry]` extras.** They installed `opentelemetry-api` and
+  `tenacity`, which nothing in the package imports: retry is built in and the trace ID
+  comes from `get_trace_id_fn`. `pip install "nodus-http[otel]"` now warns that the
+  extra doesn't exist and installs the package without it, so no install breaks. The
+  package description no longer says "OTel trace propagation".
+
 ### Added
 
 - **`py.typed`.** The package already had type hints, but without this marker mypy
