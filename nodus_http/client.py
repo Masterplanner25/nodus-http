@@ -39,7 +39,7 @@ class HttpResponse:
 
 
 class HttpClient:
-    """HTTPX wrapper with circuit breaker, retry, and OTel trace propagation.
+    """HTTPX wrapper with circuit breaker, retry, and trace ID propagation.
 
     All dependencies are optional — the client degrades gracefully:
     - No ``circuit_breaker``: requests go through without circuit protection.

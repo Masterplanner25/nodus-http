@@ -1,6 +1,6 @@
 # nodus-http
 
-**Outbound HTTP client with circuit breaker, retry, and OTel trace propagation.**
+**Outbound HTTP client with circuit breaker, retry, and trace ID propagation.**
 
 Wraps `httpx` with optional circuit-breaker protection, configurable retry
 logic, and trace ID header injection. All integrations are constructor-injected
@@ -19,10 +19,13 @@ pip install nodus-http
 pip install "nodus-http[circuit-breaker]"
 ```
 
-The `[otel]` and `[retry]` extras install `opentelemetry-api` and `tenacity`,
-but no code in this package imports either one. Trace propagation is the
-`get_trace_id_fn` callback described below, and retry is built in
-(`RetryConfig`).
+`[circuit-breaker]` is the only extra. Retry is built in (`RetryConfig`), and
+trace propagation is the `get_trace_id_fn` callback described below, so neither
+needs another package; to send an OpenTelemetry trace ID, return it from that
+callback. Through 0.1.0 the package also declared `[otel]` and `[retry]` extras,
+which installed `opentelemetry-api` and `tenacity` but enabled nothing (#5).
+Asking pip for them now prints a warning that the extra doesn't exist and
+installs the package without them.
 
 ---
 
