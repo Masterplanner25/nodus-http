@@ -21,7 +21,7 @@ pytest tests/ -q
 
 - Python 3.11+
 - `httpx` is the one required dependency — all other integrations are injected
-- `circuit_breaker`, `retry_config`, `get_trace_id_fn` are all optional
+- `circuit_breaker`, `retry`, `get_trace_id_fn` are all optional
   constructor args — never require them
 - Use `respx` for mocking HTTP responses in tests
 

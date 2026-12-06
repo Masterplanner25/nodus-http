@@ -16,20 +16,19 @@ Initial release.
 ### Added
 
 - **`HttpClient`** — `httpx` wrapper with optional circuit breaker, retry, and
-  trace header injection. Constructor args: `base_url`, `timeout`,
-  `default_headers`, `retry_config`, `circuit_breaker`, `get_trace_id_fn`.
-  Sync methods: `get`, `post`, `put`, `delete`, `request`.
-  Async methods: `get_async`, `post_async`, `put_async`, `delete_async`,
-  `request_async`.
+  trace header injection. Constructor arguments, all keyword-only:
+  `base_url`, `timeout`, `retry`, `circuit_breaker`, `get_trace_id_fn`,
+  `default_headers`. With no `retry`, one attempt is made.
+  Sync methods: `get`, `post`, `put`, `delete`.
+  Async methods: `get_async`, `post_async` (no retry, no circuit breaker).
 
 - **`HttpResponse`** — normalised response. Fields: `status_code`, `headers`,
-  `body` (bytes). Properties: `ok` (2xx bool), `text` (decoded str).
-  Method: `json()` (parsed body).
+  `body` (bytes), `json` (parsed body, or `None`). Property: `ok` (2xx bool).
 
-- **`RetryConfig`** — retry settings. Fields: `max_attempts` (default 1 — no
-  retry), `retryable_status_codes` (set, default `{429, 502, 503, 504}`),
-  `backoff_ms` (default 0), `exponential` (bool, default False).
-  Retries on network errors and retryable status codes only.
+- **`RetryConfig`** — retry settings. Fields: `max_attempts` (default 3),
+  `retryable_status_codes` (tuple, default `(429, 500, 502, 503, 504)`),
+  `backoff_ms` (default 200), `exponential` (bool, default True).
+  Retries on any exception during an attempt and on retryable status codes.
 
 - **`inject_trace_headers(headers, get_trace_id_fn)`** — adds `X-Trace-ID`
   to a headers dict using the result of `get_trace_id_fn()`. No-op if
@@ -38,6 +37,10 @@ Initial release.
 - **13 tests** in `tests/test_http.py`. Uses `respx` for request mocking.
 
 - **One required dependency:** `httpx>=0.24.0`. Optional extras:
-  `[circuit-breaker]`, `[otel]`, `[retry]`.
+  `[circuit-breaker]`, `[otel]`, `[retry]`. Only `[circuit-breaker]` is used by
+  the code; `[otel]` and `[retry]` install packages nothing imports.
 
-[0.1.0]: https://github.com/Masterplanner25/nodus-http/releases/tag/v0.1.0
+No git tags or GitHub releases exist for this package; each version links to
+its PyPI release.
+
+[0.1.0]: https://pypi.org/project/nodus-http/0.1.0/
