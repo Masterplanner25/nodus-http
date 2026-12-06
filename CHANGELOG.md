@@ -7,6 +7,24 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+**A call that raised now returns.** A retryable status (429, 500, 502, 503, 504 by
+default) on the last attempt returns the `HttpResponse` (#3), where it used to raise
+`Exception("HTTP 503")`. Code that caught that exception should check
+`response.ok` instead. Under the README's Compatibility rules, a change to which
+errors are raised makes the next release a minor (0.2.0).
+
+### Fixed
+
+- **#3: a retryable status on the last attempt raised a bare `Exception` and lost the
+  response.** `_execute` returned a response only if it was 2xx or not in
+  `retryable_status_codes`. On the last attempt it raised `Exception(f"HTTP {status}")`
+  instead, dropping the status, headers (`Retry-After`) and body. Because the default
+  without `retry=` is `RetryConfig(max_attempts=1)` with the default codes, a client
+  with no retry configured raised on a single 503 while returning a 404. Now the last
+  attempt's response is returned whatever its status, and the retryable codes only
+  decide whether to try again. Transport errors are still retried and the last one
+  re-raised.
+
 ### Added
 
 - **`py.typed`.** The package already had type hints, but without this marker mypy

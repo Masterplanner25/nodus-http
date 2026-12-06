@@ -96,11 +96,13 @@ used as is; any other path is appended to `base_url`.
   `RetryConfig(max_attempts=1)`, which keeps the default
   `retryable_status_codes`. A bare `RetryConfig()` is different: it makes 3
   attempts (see below).
-- **A response whose status is in `retryable_status_codes` is not returned
-  once the attempts run out.** The client raises a plain
-  `Exception("HTTP 503")` instead, and the response is lost. That includes a
-  client built without `retry=`: a 429, 500, 502, 503 or 504 raises, while a
-  404 is returned with `ok == False`.
+- **Once the attempts run out, the last response is returned**, whatever its
+  status, like any other non-2xx response (`ok == False`), with its headers
+  (`Retry-After`) and body. A status in `retryable_status_codes` only decides
+  whether to try again. So a client built without `retry=` never raises because
+  of a status code. Through 0.1.0 a retryable status on the last attempt raised
+  a bare `Exception("HTTP 503")` and the response was lost, even with no `retry=`
+  (#3).
 - **Any exception during an attempt is retried**, including httpx transport
   errors and `CircuitOpenError`. The last exception is re-raised.
 - **The async methods do not retry and do not use the circuit breaker.** They
