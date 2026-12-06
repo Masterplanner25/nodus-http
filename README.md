@@ -105,9 +105,10 @@ used as is; any other path is appended to `base_url`.
   (#3).
 - **Any exception during an attempt is retried**, including httpx transport
   errors and `CircuitOpenError`. The last exception is re-raised.
-- **The async methods do not retry and do not use the circuit breaker.** They
-  make one request, apply `default_headers` and the trace header, and return
-  whatever status comes back.
+- **The async methods behave the same way.** `get_async` and `post_async` use
+  the same `RetryConfig` (waiting with `asyncio.sleep`) and go through the
+  circuit breaker's `async_call()`. Through 0.1.0 they made one request and
+  ignored both (#4).
 - Each attempt opens a new `httpx.Client`, so connections are not pooled
   between requests.
 
@@ -150,7 +151,7 @@ Retries fire on any exception during an attempt and on responses with a
 status in `retryable_status_codes`. Any other status, 4xx or 5xx, is returned
 without a retry. A retry after a status code adds 0 to 50 ms of random jitter
 to the wait; a retry after an exception does not. Retry applies to the sync
-methods only.
+and async methods alike.
 
 ---
 
@@ -175,8 +176,12 @@ on every request, sync and async.
 
 ## Circuit breaker
 
-Pass any object with a `.call(fn)` method as `circuit_breaker`. The
-`nodus-circuit-breaker` package provides a compatible `CircuitBreaker`:
+Pass any object with a `.call(fn)` method as `circuit_breaker`. The sync
+methods use `.call(fn)`; the async methods use `await breaker.async_call(fn)`,
+where `fn` is a coroutine function, if the breaker has one. A breaker with only
+`.call` can't correctly wrap an `await`, so async requests bypass it and the
+client logs a warning once. The `nodus-circuit-breaker` package provides a
+compatible `CircuitBreaker` with both:
 
 ```bash
 pip install "nodus-http[circuit-breaker]"
@@ -190,10 +195,9 @@ cb = CircuitBreaker("my-api", failure_threshold=3, recovery_timeout_secs=30)
 client = HttpClient(base_url="https://api.example.com", circuit_breaker=cb)
 ```
 
-When the circuit is open, the sync methods raise `CircuitOpenError`. The
-breaker counts exceptions only: a response with an error status, such as a
-503, is a success as far as the breaker is concerned. The async methods do not
-go through the breaker.
+When the circuit is open, the sync and async methods raise `CircuitOpenError`.
+The breaker counts exceptions only: a response with an error status, such as a
+503, is a success as far as the breaker is concerned.
 
 ---
 
@@ -205,8 +209,8 @@ Code depends on this package in four places:
   the package root, so those names are a contract. CI's `dependents` job runs
   nodus-sdk's nodus-http tests against every change here.
 - **`HttpResponse`'s fields and `ok`,** which callers read.
-- **The circuit breaker.** Any object with `.call(fn)` works, so nothing beyond
-  that may be assumed of it.
+- **The circuit breaker.** Any object with `.call(fn)` works. `async_call(fn)`
+  is used when present and is optional, so nothing else may be required of it.
 - **The `X-Trace-ID` header.** Downstream services read it to join traces.
 
 **What counts as breaking:**
@@ -215,7 +219,7 @@ Code depends on this package in four places:
 |---|---|---|
 | `HttpClient` export, or one of its keywords, removed or renamed | nodus-sdk and callers break | Breaking |
 | An `HttpResponse` field removed, renamed or retyped | Callers reading it break | Breaking |
-| The breaker is called with more than `.call(fn)` | Custom breakers break | Breaking |
+| The breaker is required to have more than `.call(fn)` | Custom breakers break | Breaking |
 | The trace header renamed | Services reading it lose the trace | Breaking |
 | What gets retried, or which errors are raised | Callers' handling changes | Breaking (behaviour) |
 | New optional keyword, method or field | None | Compatible |

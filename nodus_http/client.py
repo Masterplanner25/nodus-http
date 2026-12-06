@@ -82,6 +82,7 @@ class HttpClient:
         self._circuit_breaker = circuit_breaker
         self._get_trace_id = get_trace_id_fn
         self._default_headers = dict(default_headers or {})
+        self._warned_sync_breaker = False
 
     def _url(self, path: str) -> str:
         if path.startswith(("http://", "https://")):
@@ -110,10 +111,29 @@ class HttpClient:
             json=json_body,
         )
 
-    def _execute(self, method: str, url: str, **kwargs: Any) -> HttpResponse:
-        from .retry import is_retryable_status  # noqa: PLC0415
-        import random  # noqa: PLC0415
+    # ── One retry policy, two loops ──────────────────────────────────────────
+    # _execute (sync) and _execute_async share these, so the async methods
+    # retry and use the breaker exactly as the sync ones do. Through 0.1.0 the
+    # async methods made one bare request and ignored both (#4).
 
+    def _final(self, response: HttpResponse, attempt: int) -> bool:
+        """Whether *response* ends the request: a success, a status that isn't
+        retryable, or the last attempt. A retryable status on the last attempt
+        is returned like any other non-2xx response (#3)."""
+        from .retry import is_retryable_status  # noqa: PLC0415
+        return (
+            response.ok
+            or not is_retryable_status(response.status_code, self._retry)
+            or attempt + 1 >= self._retry.max_attempts
+        )
+
+    def _backoff_seconds(self, attempt: int, *, jitter: bool) -> float:
+        import random  # noqa: PLC0415
+        multiplier = 2 ** attempt if self._retry.exponential else 1
+        delay_ms = self._retry.backoff_ms * multiplier + (random.randint(0, 50) if jitter else 0)
+        return delay_ms / 1000.0
+
+    def _execute(self, method: str, url: str, **kwargs: Any) -> HttpResponse:
         last_exc: Optional[Exception] = None
         for attempt in range(self._retry.max_attempts):
             try:
@@ -127,33 +147,57 @@ class HttpClient:
                     raw = _do_request()
 
                 response = self._parse_response(raw)
-
-                if response.ok or not is_retryable_status(response.status_code, self._retry):
+                if self._final(response, attempt):
                     return response
-
-                # A retryable status on the last attempt is returned like any
-                # other non-2xx response, status, headers (Retry-After) and
-                # body intact. Through 0.1.0 it was replaced by a bare
-                # Exception("HTTP 503"), even with no retry= configured (#3).
-                if attempt + 1 >= self._retry.max_attempts:
-                    return response
-
-                # Retryable status with attempts left — sleep and retry
-                multiplier = 2 ** attempt if self._retry.exponential else 1
-                delay_ms = self._retry.backoff_ms * multiplier + random.randint(0, 50)
-                logger.debug(
-                    "[nodus-http] retryable status=%d; sleeping %.2fs",
-                    response.status_code, delay_ms / 1000,
-                )
-                time.sleep(delay_ms / 1000.0)
-                continue
-
+                delay = self._backoff_seconds(attempt, jitter=True)
+                logger.debug("[nodus-http] retryable status=%d; sleeping %.2fs",
+                             response.status_code, delay)
+                time.sleep(delay)
             except Exception as exc:
                 last_exc = exc
                 if attempt + 1 < self._retry.max_attempts:
-                    multiplier = 2 ** attempt if self._retry.exponential else 1
-                    delay_ms = self._retry.backoff_ms * multiplier
-                    time.sleep(delay_ms / 1000.0)
+                    time.sleep(self._backoff_seconds(attempt, jitter=False))
+
+        raise last_exc or RuntimeError("Request failed after all attempts")
+
+    async def _execute_async(self, method: str, url: str, **kwargs: Any) -> HttpResponse:
+        import asyncio  # noqa: PLC0415
+
+        breaker = self._circuit_breaker
+        async_call = getattr(breaker, "async_call", None) if breaker is not None else None
+        if breaker is not None and async_call is None and not self._warned_sync_breaker:
+            # A breaker with only .call(fn) can't wrap an await: it would count
+            # the coroutine's creation as the call. Rather than mis-count, async
+            # requests bypass it, as they always did, and say so once.
+            self._warned_sync_breaker = True
+            logger.warning(
+                "[nodus-http] circuit breaker %r has no async_call(); async requests "
+                "bypass it", type(breaker).__name__,
+            )
+
+        last_exc: Optional[Exception] = None
+        for attempt in range(self._retry.max_attempts):
+            try:
+                async def _do_request():
+                    async with _httpx.AsyncClient(timeout=self._timeout) as c:
+                        return await getattr(c, method)(url, **kwargs)
+
+                if async_call is not None:
+                    raw = await async_call(_do_request)
+                else:
+                    raw = await _do_request()
+
+                response = self._parse_response(raw)
+                if self._final(response, attempt):
+                    return response
+                delay = self._backoff_seconds(attempt, jitter=True)
+                logger.debug("[nodus-http] retryable status=%d; sleeping %.2fs",
+                             response.status_code, delay)
+                await asyncio.sleep(delay)
+            except Exception as exc:
+                last_exc = exc
+                if attempt + 1 < self._retry.max_attempts:
+                    await asyncio.sleep(self._backoff_seconds(attempt, jitter=False))
 
         raise last_exc or RuntimeError("Request failed after all attempts")
 
@@ -188,19 +232,18 @@ class HttpClient:
 
     async def get_async(self, path: str, *, headers: dict | None = None,
                         params: dict | None = None) -> HttpResponse:
-        async with _httpx.AsyncClient(timeout=self._timeout) as c:
-            raw = await c.get(
-                self._url(path),
-                headers=self._build_headers(headers),
-                params=params,
-            )
-        return self._parse_response(raw)
+        """Async :meth:`get`, with the same retry and circuit breaker (the
+        breaker's ``async_call``)."""
+        return await self._execute_async(
+            "get", self._url(path),
+            headers=self._build_headers(headers),
+            params=params,
+        )
 
     async def post_async(self, path: str, *, json: Any = None,
                          headers: dict | None = None) -> HttpResponse:
+        """Async :meth:`post`, with the same retry and circuit breaker."""
         kwargs: dict[str, Any] = {"headers": self._build_headers(headers)}
         if json is not None:
             kwargs["json"] = json
-        async with _httpx.AsyncClient(timeout=self._timeout) as c:
-            raw = await c.post(self._url(path), **kwargs)
-        return self._parse_response(raw)
+        return await self._execute_async("post", self._url(path), **kwargs)

@@ -10,8 +10,10 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 **A call that raised now returns.** A retryable status (429, 500, 502, 503, 504 by
 default) on the last attempt returns the `HttpResponse` (#3), where it used to raise
 `Exception("HTTP 503")`. Code that caught that exception should check
-`response.ok` instead. Under the README's Compatibility rules, a change to which
-errors are raised makes the next release a minor (0.2.0).
+`response.ok` instead. **The async methods now retry and use the circuit breaker**
+(#4): an open breaker rejects `get_async`/`post_async` with `CircuitOpenError`, and
+async failures count toward opening it. Under the README's Compatibility rules, a
+change to which errors are raised makes the next release a minor (0.2.0).
 
 ### Fixed
 
@@ -24,6 +26,13 @@ errors are raised makes the next release a minor (0.2.0).
   attempt's response is returned whatever its status, and the retryable codes only
   decide whether to try again. Transport errors are still retried and the last one
   re-raised.
+- **#4: `get_async` and `post_async` ignored the `RetryConfig` and the circuit breaker.**
+  They called `httpx.AsyncClient` directly and made one attempt, so an open breaker
+  didn't stop them and their failures weren't counted. They now go through
+  `_execute_async`, which shares the retry decision and backoff with the sync
+  `_execute` and calls the breaker's `async_call()`. A custom breaker with only
+  `.call(fn)` can't wrap an `await`, so async requests bypass it as before, now with a
+  warning logged once per client.
 
 ### Added
 
