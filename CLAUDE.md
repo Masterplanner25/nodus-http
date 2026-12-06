@@ -37,8 +37,24 @@ imports it). The language repo's `.venv` has all of them and this package editab
 To check which `nodus_http` a venv resolves, print `nodus_http.__file__`: it should be
 under `C:\dev\nodus-http`, not `packages\`.
 
-**There is no CI in this repo.** A local run is the only check. `ruff check .` is not
-clean today and there is no ruff config here, so it is not a gate.
+`ruff check .` is not clean today and there is no ruff config here, so it is not a gate.
+
+**CI** (`.github/workflows/ci.yml`, since 2026-12-06) has two jobs:
+- **`test`**, the required status check on `main` (branches up to date, applied to
+  admins). It runs pytest on Python 3.11, 3.12 and 3.13, the versions the classifiers
+  list. It builds the wheel and sdist and runs `twine check`. Then it runs
+  `.github/wheel_smoke.py` from `/tmp` against the installed wheel, which checks:
+  - httpx arrives as a dependency, and `py.typed` and `LICENSE` ship;
+  - the four keywords nodus-sdk passes are still keyword-only parameters;
+  - a real GET to a server on 127.0.0.1 returns `HttpResponse.json` and carries
+    `X-Trace-ID`.
+
+  If the job is renamed, the protection rule has to change with it.
+- **`dependents`**, not required. It clones nodus-sdk, installs `[http,dev]` and then
+  this checkout over it, and runs `tests/test_bridges_http.py` and
+  `tests/test_optional_bridges_attach_something.py`. Skips for other optional
+  packages are expected; a skip naming nodus-http fails the job. Locally: 12 passed,
+  20 skipped, none of them for nodus-http.
 
 ## Gotchas
 

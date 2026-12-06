@@ -7,6 +7,17 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`py.typed`.** The package already had type hints, but without this marker mypy
+  and other type checkers ignored them in an installed copy.
+- **PyPI metadata.** Adds classifiers (Python 3.11–3.13, `Framework :: AsyncIO`,
+  `Typing :: Typed`), keywords, and Changelog and Issues links. `license` is now the
+  SPDX expression `"MIT"` rather than the deprecated `{ text = ... }` table.
+- **README: "Compatibility".** Lists what nodus-sdk and callers rely on
+  (`HttpClient`'s keywords, `HttpResponse`, the breaker's `.call(fn)`, the
+  `X-Trace-ID` header) and which changes break them.
+
 ---
 
 ## [0.1.0] — 2026-05-31
