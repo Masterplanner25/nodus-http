@@ -74,6 +74,7 @@ jobs:
 
       - name: nodus-sdk's nodus-http tests against this checkout
         run: |
+          set -o pipefail  # pytest is piped into tee; without this a failing test passes the step
           git clone --depth 1 https://github.com/Masterplanner25/nodus-sdk /tmp/nodus-sdk
           python -m pip install --quiet -e "/tmp/nodus-sdk[http,dev]"
           # After nodus-sdk, so this checkout replaces the PyPI release.
